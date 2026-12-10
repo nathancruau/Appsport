@@ -22,6 +22,8 @@ import { formatDuration, todayISO, muscleGroupLabel, estimateOneRM } from '../ut
 const SUPERSET_COLOR = '#3B9EFF';
 const DELETE_W = 68;
 
+const parseNum = (v: string | null | undefined): number => Number((v ?? '').replace(',', '.'));
+
 // ─── State ───────────────────────────────────────────────────────────────────
 
 type State = {
@@ -454,24 +456,24 @@ export default function ActiveWorkoutScreen({ navigation, route }: any) {
                       return {
                         reps: null,
                         weight: null,
-                        duration: cd.duration ? Number(cd.duration) : null,
+                        duration: cd.duration ? parseNum(cd.duration) : null,
                         isWarmup: s.isWarmup,
                         completed: s.completed,
-                        rpe: s.rpe ? Number(s.rpe) : null,
-                        distance: cd.distance ? Number(cd.distance) : null,
-                        speed: cd.speed ? Number(cd.speed) : null,
-                        elevation: cd.elevation ? Number(cd.elevation) : null,
-                        elevationM: cd.elevationM ? Number(cd.elevationM) : null,
-                        calories: cd.calories ? Number(cd.calories) : null,
-                        steps: cd.steps ? Number(cd.steps) : null,
-                        power: cd.power ? Number(cd.power) : null,
-                        heartRate: cd.heartRate ? Number(cd.heartRate) : null,
+                        rpe: s.rpe ? parseNum(s.rpe) : null,
+                        distance: cd.distance ? parseNum(cd.distance) : null,
+                        speed: cd.speed ? parseNum(cd.speed) : null,
+                        elevation: cd.elevation ? parseNum(cd.elevation) : null,
+                        elevationM: cd.elevationM ? parseNum(cd.elevationM) : null,
+                        calories: cd.calories ? parseNum(cd.calories) : null,
+                        steps: cd.steps ? parseNum(cd.steps) : null,
+                        power: cd.power ? parseNum(cd.power) : null,
+                        heartRate: cd.heartRate ? parseNum(cd.heartRate) : null,
                       };
                     }
                     return {
-                      reps: (ae.exercise.trackingType === 'time' || ae.exercise.trackingType === 'weight+time') ? null : (s.reps ? Number(s.reps) : null),
-                      weight: ae.exercise.trackingType === 'time' ? null : (s.weight ? Number(s.weight.replace(',', '.')) : null),
-                      duration: (ae.exercise.trackingType === 'time' || ae.exercise.trackingType === 'weight+time') ? (s.duration ? Number(s.duration) : null) : null,
+                      reps: (ae.exercise.trackingType === 'time' || ae.exercise.trackingType === 'weight+time') ? null : (s.reps ? parseNum(s.reps) : null),
+                      weight: ae.exercise.trackingType === 'time' ? null : (s.weight ? parseNum(s.weight) : null),
+                      duration: (ae.exercise.trackingType === 'time' || ae.exercise.trackingType === 'weight+time') ? (s.duration ? parseNum(s.duration) : null) : null,
                       isWarmup: s.isWarmup,
                       completed: s.completed,
                       rpe: s.rpe ? Number(s.rpe) : null,
@@ -482,7 +484,7 @@ export default function ActiveWorkoutScreen({ navigation, route }: any) {
             });
             await clearPausedWorkout();
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            const totalVolume = completedSets.reduce((sum, s) => sum + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0);
+            const totalVolume = completedSets.reduce((sum, s) => sum + (parseNum(s.weight) || 0) * (parseNum(s.reps) || 0), 0);
             setSummaryData({
               duration: state.elapsedSeconds,
               totalVolume: Math.round(totalVolume),
@@ -988,19 +990,19 @@ function ExerciseBlock({
   const handleCardioChange = (si: number, key: string, value: string) => {
     onUpdateSet(si, key, value);
     const cd = ae.sets[si].cardioData ?? {};
-    const distKm = Number(cd.distance ?? '');
+    const distKm = parseNum(cd.distance);
     if (!isNaN(distKm) && distKm > 0) {
       if (key === 'elevation') {
-        const pct = Number(value);
+        const pct = parseNum(value);
         if (!isNaN(pct) && value !== '') onUpdateSet(si, 'elevationM', String(Math.round(pct / 100 * distKm * 1000)));
       } else if (key === 'elevationM') {
-        const m = Number(value);
+        const m = parseNum(value);
         if (!isNaN(m) && value !== '') onUpdateSet(si, 'elevation', String((m / (distKm * 1000) * 100).toFixed(1)));
       } else if (key === 'distance') {
-        const dist = Number(value);
+        const dist = parseNum(value);
         if (!isNaN(dist) && dist > 0) {
-          const elevM = Number(cd.elevationM ?? '');
-          const elevPct = Number(cd.elevation ?? '');
+          const elevM = parseNum(cd.elevationM);
+          const elevPct = parseNum(cd.elevation);
           if (!isNaN(elevM) && elevM > 0) {
             onUpdateSet(si, 'elevation', String((elevM / (dist * 1000) * 100).toFixed(1)));
           } else if (!isNaN(elevPct) && elevPct > 0) {
@@ -1130,11 +1132,11 @@ function ExerciseBlock({
             const curr = Number(s.duration), prevD = prev.duration ?? 0;
             if (curr > 0 && prevD > 0) compColor = curr > prevD ? '#34C759' : curr < prevD ? '#FF3B30' : null;
           } else if (ae.exercise.trackingType === 'weight+time') {
-            const curr = Number(s.weight) * Number(s.duration);
+            const curr = parseNum(s.weight) * parseNum(s.duration);
             const prevV = (prev.weight ?? 0) * (prev.duration ?? 0);
             if (curr > 0 && prevV > 0) compColor = curr > prevV ? '#34C759' : curr < prevV ? '#FF3B30' : null;
           } else {
-            const currVol = Number(s.weight) * Number(s.reps);
+            const currVol = parseNum(s.weight) * parseNum(s.reps);
             const prevVol = (prev.weight ?? 0) * (prev.reps ?? 0);
             if (currVol > 0 && prevVol > 0) compColor = currVol > prevVol ? '#34C759' : currVol < prevVol ? '#FF3B30' : null;
           }
