@@ -2,7 +2,7 @@ import React, { useReducer, useEffect, useRef, useCallback, useState } from 'rea
 import {
   View, Text, StyleSheet, TouchableOpacity,
   TextInput, Modal, ScrollView, Alert, KeyboardAvoidingView,
-  Platform, SectionList, Animated, PanResponder,
+  Platform, SectionList, Animated, PanResponder, AppState,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -303,6 +303,32 @@ export default function ActiveWorkoutScreen({ navigation, route }: any) {
   });
 
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const latestStateRef = useRef(state);
+  latestStateRef.current = state;
+
+  // Auto-save: every 30s + when app/tab goes to background
+  useEffect(() => {
+    const doAutoSave = () => {
+      const s = latestStateRef.current;
+      if (s.exercises.length > 0) {
+        savePausedWorkout({ name: s.name, exercises: s.exercises, elapsedSeconds: s.elapsedSeconds }).catch(() => {});
+      }
+    };
+    const autoSaveInterval = setInterval(doAutoSave, 30000);
+    let appStateSub: ReturnType<typeof AppState.addEventListener> | null = null;
+    if (Platform.OS === 'web') {
+      document.addEventListener('visibilitychange', doAutoSave);
+    } else {
+      appStateSub = AppState.addEventListener('change', (next) => {
+        if (next === 'background' || next === 'inactive') doAutoSave();
+      });
+    }
+    return () => {
+      clearInterval(autoSaveInterval);
+      if (Platform.OS === 'web') document.removeEventListener('visibilitychange', doAutoSave);
+      if (appStateSub) appStateSub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     const init = async () => {
@@ -435,6 +461,7 @@ export default function ActiveWorkoutScreen({ navigation, route }: any) {
                         distance: cd.distance ? Number(cd.distance) : null,
                         speed: cd.speed ? Number(cd.speed) : null,
                         elevation: cd.elevation ? Number(cd.elevation) : null,
+                        elevationM: cd.elevationM ? Number(cd.elevationM) : null,
                         calories: cd.calories ? Number(cd.calories) : null,
                         steps: cd.steps ? Number(cd.steps) : null,
                         power: cd.power ? Number(cd.power) : null,
@@ -958,6 +985,32 @@ function ExerciseBlock({
   const inSuperset = ae.isSuperset || isTopOfSuperset;
   const isCardio = !!ae.exercise.cardioFields?.length;
 
+  const handleCardioChange = (si: number, key: string, value: string) => {
+    onUpdateSet(si, key, value);
+    const cd = ae.sets[si].cardioData ?? {};
+    const distKm = Number(cd.distance ?? '');
+    if (!isNaN(distKm) && distKm > 0) {
+      if (key === 'elevation') {
+        const pct = Number(value);
+        if (!isNaN(pct) && value !== '') onUpdateSet(si, 'elevationM', String(Math.round(pct / 100 * distKm * 1000)));
+      } else if (key === 'elevationM') {
+        const m = Number(value);
+        if (!isNaN(m) && value !== '') onUpdateSet(si, 'elevation', String((m / (distKm * 1000) * 100).toFixed(1)));
+      } else if (key === 'distance') {
+        const dist = Number(value);
+        if (!isNaN(dist) && dist > 0) {
+          const elevM = Number(cd.elevationM ?? '');
+          const elevPct = Number(cd.elevation ?? '');
+          if (!isNaN(elevM) && elevM > 0) {
+            onUpdateSet(si, 'elevation', String((elevM / (dist * 1000) * 100).toFixed(1)));
+          } else if (!isNaN(elevPct) && elevPct > 0) {
+            onUpdateSet(si, 'elevationM', String(Math.round(elevPct / 100 * dist * 1000)));
+          }
+        }
+      }
+    }
+  };
+
   // Double-tap detection for "add set"
   const lastTapRef = useRef(0);
   const handleAddTap = () => {
@@ -1106,14 +1159,14 @@ function ExerciseBlock({
                     {cardioFields.map((key) => {
                       const fieldMeta = CARDIO_FIELDS.find((f) => f.key === key);
                       if (!fieldMeta) return null;
-                      const isDecimal = ['distance', 'speed', 'elevation'].includes(key);
+                      const isDecimal = ['distance', 'speed', 'elevation', 'elevationM'].includes(key);
                       return (
                         <View key={key} style={styles.cardioFieldItem}>
                           <Text style={styles.cardioFieldLabel}>{fieldMeta.label}{fieldMeta.unit ? ` (${fieldMeta.unit})` : ''}</Text>
                           <TextInput
                             style={styles.cardioFieldInput}
                             value={s.cardioData?.[key] ?? ''}
-                            onChangeText={(v) => onUpdateSet(si, key, v)}
+                            onChangeText={(v) => handleCardioChange(si, key, v)}
                             keyboardType={isDecimal ? 'decimal-pad' : 'number-pad'}
                             placeholder="0"
                             placeholderTextColor={theme.colors.textMuted}

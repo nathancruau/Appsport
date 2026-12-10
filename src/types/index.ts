@@ -3,6 +3,7 @@ export const CARDIO_FIELDS: { key: string; label: string; unit: string }[] = [
   { key: 'distance', label: 'Distance', unit: 'km' },
   { key: 'speed', label: 'Vitesse', unit: 'km/h' },
   { key: 'elevation', label: 'Dénivelé', unit: '%' },
+  { key: 'elevationM', label: 'Dénivelé', unit: 'm' },
   { key: 'calories', label: 'Calories', unit: 'kcal' },
   { key: 'steps', label: 'Marches', unit: '' },
   { key: 'power', label: 'Puissance', unit: 'W' },
@@ -49,6 +50,7 @@ export interface WorkoutSet {
   distance?: number | null;
   speed?: number | null;
   elevation?: number | null;
+  elevationM?: number | null;
   calories?: number | null;
   steps?: number | null;
   power?: number | null;
