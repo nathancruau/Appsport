@@ -825,6 +825,7 @@ export interface MuscleGroupStat {
   earlyVol: number;
   recentSessions: number;
   earlySessions: number;
+  daysSinceLastSession: number; // 999 if never trained
 }
 
 const TRACKED_MUSCLE_GROUPS = ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio', 'other'];
@@ -837,10 +838,13 @@ export async function getMuscleGroupStats90(): Promise<Record<string, MuscleGrou
 
   const result: Record<string, MuscleGroupStat> = {};
   for (const g of TRACKED_MUSCLE_GROUPS) {
-    result[g] = { sessions: 0, volume: 0, recentVol: 0, earlyVol: 0, recentSessions: 0, earlySessions: 0 };
+    result[g] = { sessions: 0, volume: 0, recentVol: 0, earlyVol: 0, recentSessions: 0, earlySessions: 0, daysSinceLastSession: 999 };
   }
 
-  for (const w of workouts) {
+  const lastSessionTs: Record<string, number> = {};
+
+  const sorted = [...workouts].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+  for (const w of sorted) {
     const t = new Date(w.date).getTime();
     if (t < cutoff90) continue;
     const isRecent = t >= cutoff30;
@@ -865,8 +869,17 @@ export async function getMuscleGroupStats90(): Promise<Record<string, MuscleGrou
       result[mg].sessions += 1;
       if (isRecent) result[mg].recentSessions += 1;
       else result[mg].earlySessions += 1;
+      if (!lastSessionTs[mg] || t > lastSessionTs[mg]) lastSessionTs[mg] = t;
     }
   }
+
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  for (const g of TRACKED_MUSCLE_GROUPS) {
+    if (lastSessionTs[g]) {
+      result[g].daysSinceLastSession = Math.floor((now - lastSessionTs[g]) / DAY_MS);
+    }
+  }
+
   return result;
 }
 

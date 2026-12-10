@@ -41,12 +41,19 @@ function scoreProg(stat: MuscleGroupStat): number {
   return clamp((ratio - 0.5) / 1.5 * 100);
 }
 
+// Freshness: full score for 5 days, then linear decay down to 0.15 at day 70+
+function freshnessFactor(daysAgo: number): number {
+  if (daysAgo <= 5) return 1.0;
+  return Math.max(0.15, 1.0 - (daysAgo - 5) / 65);
+}
+
 function scoreMuscle(stat: MuscleGroupStat): number {
   if (stat.sessions === 0) return 0;
   const reg = scoreReg(stat.sessions);
   const vol = scoreVol(stat.volume);
   const prog = scoreProg(stat);
-  return clamp(reg * 0.35 + vol * 0.40 + prog * 0.25);
+  const raw = clamp(reg * 0.35 + vol * 0.40 + prog * 0.25);
+  return clamp(raw * freshnessFactor(stat.daysSinceLastSession ?? 999));
 }
 
 const TIERS: { min: number; tier: FifaTier; label: string; cardBg: string; accent: string; text: string }[] = [
@@ -78,6 +85,56 @@ export function computeFitnessCardFromMuscles(
     attributes: topAttrs,
     radarData,
   };
+}
+
+export interface WorkoutSuggestion {
+  muscleKey: string;
+  muscleLabel: string;
+  estimatedGain: number;
+}
+
+export function computeWorkoutSuggestions(
+  muscleStats: Record<string, MuscleGroupStat>,
+  currentOvr: number
+): WorkoutSuggestion[] {
+  const ORDER = ['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio', 'other'];
+  const empty: MuscleGroupStat = { sessions: 0, volume: 0, recentVol: 0, earlyVol: 0, recentSessions: 0, earlySessions: 0, daysSinceLastSession: 999 };
+
+  // Typical volume per session across trained muscles (or 2500 kg as default)
+  const trained = ORDER.map((k) => muscleStats[k] ?? empty).filter((s) => s.sessions > 0);
+  const avgVol = trained.length > 0
+    ? trained.reduce((sum, s) => sum + s.volume / s.sessions, 0) / trained.length
+    : 2500;
+
+  const suggestions: WorkoutSuggestion[] = [];
+
+  for (const key of ORDER) {
+    const stat = muscleStats[key] ?? empty;
+    // Simulate one session today for this muscle
+    const simStat: MuscleGroupStat = {
+      sessions: stat.sessions + 1,
+      volume: stat.volume + avgVol,
+      recentVol: stat.recentVol + avgVol,
+      earlyVol: stat.earlyVol,
+      recentSessions: stat.recentSessions + 1,
+      earlySessions: stat.earlySessions,
+      daysSinceLastSession: 0,
+    };
+    const simStats = { ...muscleStats, [key]: simStat };
+
+    // Recompute OVR with simulated session
+    const scored = ORDER
+      .map((k) => ({ key: k, score: scoreMuscle(simStats[k] ?? empty) }))
+      .filter((x) => (simStats[x.key]?.sessions ?? 0) > 0);
+    if (scored.length === 0) continue;
+    const newOvr = clamp(scored.reduce((s, x) => s + x.score, 0) / scored.length);
+    const gain = newOvr - currentOvr;
+    if (gain > 0.1) {
+      suggestions.push({ muscleKey: key, muscleLabel: MG_LABELS[key] ?? key.toUpperCase(), estimatedGain: Math.round(gain * 10) / 10 });
+    }
+  }
+
+  return suggestions.sort((a, b) => b.estimatedGain - a.estimatedGain).slice(0, 4);
 }
 
 export function computeFitnessCard(

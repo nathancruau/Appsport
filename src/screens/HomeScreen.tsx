@@ -19,7 +19,7 @@ import { formatDate, formatDuration, parseLocalDate } from '../utils/calculation
 import { useAuth } from '../context/AuthContext';
 import { version } from '../../package.json';
 import { computeFitnessLevel } from '../utils/fitnessLevel';
-import { computeFitnessCardFromMuscles, FitnessCard } from '../utils/fitnessCard';
+import { computeFitnessCardFromMuscles, computeWorkoutSuggestions, FitnessCard, WorkoutSuggestion } from '../utils/fitnessCard';
 import { drawFavicon } from '../utils/drawFavicon';
 
 type Props = { navigation: NativeStackNavigationProp<RootStackParamList> };
@@ -43,6 +43,7 @@ export default function HomeScreen({ navigation }: Props) {
   const [showLevelInfo, setShowLevelInfo] = useState(false);
   const [ovrDelta, setOvrDelta] = useState<number | null>(null);
   const [muscleCard, setMuscleCard] = useState<FitnessCard | null>(null);
+  const [workoutSuggestions, setWorkoutSuggestions] = useState<WorkoutSuggestion[]>([]);
   const flipDeg = useRef(new Animated.Value(0)).current;
   const isFlippedRef = useRef(false);
   const [cardFlipped, setCardFlipped] = useState(false);
@@ -115,6 +116,7 @@ export default function HomeScreen({ navigation }: Props) {
         setSessions7(thisWeek.length);
         setMuscleCard(newCard);
         setOvrDelta(delta);
+        setWorkoutSuggestions(computeWorkoutSuggestions(mgStats as any, newCard.ovr));
         drawFavicon(count30, vol30);
         saveFitnessCardOvr(newCard.ovr);
         saveFitnessTier(newCard.tier);
@@ -644,6 +646,17 @@ export default function HomeScreen({ navigation }: Props) {
             </Text>
           )}
 
+          {workoutSuggestions.length > 0 && (
+            <View style={styles.suggestionsRow}>
+              {workoutSuggestions.map((s) => (
+                <View key={s.muscleKey} style={styles.suggestionChip}>
+                  <Text style={styles.suggestionGain}>≈+{s.estimatedGain}</Text>
+                  <Text style={styles.suggestionLabel}> si séance {s.muscleLabel}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
           {/* Confetti tier-up */}
           {showConfetti && (
             <View style={[StyleSheet.absoluteFillObject, { pointerEvents: 'none' as any, alignItems: 'center', justifyContent: 'center' }]}>
@@ -815,6 +828,10 @@ const styles = StyleSheet.create({
   fifaBackTitle: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, textAlign: 'center', marginBottom: 4 },
   fifaNoData: { fontSize: 13, fontStyle: 'italic', textAlign: 'center', paddingVertical: 40 },
   fifaDelta: { fontSize: 13, color: '#8BC34A', fontWeight: '600', letterSpacing: 0.3, textShadowColor: 'rgba(0,0,0,0.5)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 2 },
+  suggestionsRow: { flexDirection: 'column', gap: 5, marginTop: 10, alignItems: 'center' },
+  suggestionChip: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: 20, paddingVertical: 5, paddingHorizontal: 12, borderWidth: 1, borderColor: 'rgba(255,255,255,0.14)' },
+  suggestionGain: { fontSize: 13, color: '#8BC34A', fontWeight: '700' },
+  suggestionLabel: { fontSize: 13, color: 'rgba(255,255,255,0.75)', fontWeight: '500' },
   ovrPanel: { borderRadius: 16, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', padding: 20, zIndex: 10 },
   ovrPanelTitle: { fontSize: 12, fontWeight: '800', letterSpacing: 1.8, textAlign: 'center', marginBottom: 16 },
   tierUpBanner: {
